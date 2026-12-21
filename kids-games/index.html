@@ -136,6 +136,7 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;text-wrap:balance}
 @keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .tile{width:clamp(64px,9.5vw,90px);aspect-ratio:1;border:0;border-radius:16px;background:var(--sun);color:var(--ink);font-weight:600;font-size:clamp(38px,5.8vw,58px);line-height:1.5;
   box-shadow:0 5px 0 var(--sunDeep);touch-action:none;user-select:none;-webkit-user-select:none;display:grid;place-items:center;padding:0}
+.tile.l2{font-size:clamp(30px,4.7vw,46px)}.tile.l3{font-size:clamp(23px,3.5vw,34px)}
 .slot .tile{box-shadow:0 3px 0 var(--sunDeep)}
 .tile.drag{position:fixed;z-index:30;pointer-events:none;transform:scale(1.12) rotate(-4deg);box-shadow:0 12px 24px rgba(22,50,79,.3)}
 .feedback{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;border-radius:18px;padding:10px 18px;animation:pop .35s cubic-bezier(.3,1.6,.6,1)}
@@ -190,9 +191,42 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random(
 const newId=()=>'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const imgSrc=id=>!id?'':id.startsWith('data:')?id:'/_blob/'+id;
 const strip=s=>String(s||'').replace(/[֑-ׇ]/g,'');
-/* split a vocalized word into tiles: each letter keeps its own marks */
-const tilesOf=w=>(String(w||'').replace(/\s+/g,'').match(/[א-ת][֑-ׇ]*/g)||[]);
-const DEFAULT_BUILD='סַדְּרוּ אֶת הָאוֹתִיּוֹת וּבְנוּ אֶת הַשֵּׁם שֶׁלִּי';
+/* split a vocalized word into its sounds, a tile for each (the founder, 22.12.2026; before that each letter was a tile).
+   The rule is the Ministry of Education's curriculum for the kindergarten and grades 1-2, page 72: a consonant with its vowel
+   is one sound, and a consonant with no vowel is a sound of its own (ב-לו-ן, פי-ל, ק-לי-פה). So a letter that only marks
+   the vowel (א ה ו י) stays with the letter before it: עֲ-נָ-נִי-ם. A word with no niqqud cannot be split so, and stays in letters. */
+const lettersOf=w=>(String(w||'').match(/[א-ת][֑-ׇ]*/g)||[]);
+const VOWEL=/[\u05B1-\u05BB\u05C7]/;
+const hasVowels=w=>VOWEL.test(w)||/ו\u05BC/.test(w); /* the shuruk is a dot in a vav, not a vowel mark: סוּס */
+const vowelOf=unit=>{const [a,...rest]=lettersOf(unit);let v=(a.match(VOWEL)||[''])[0];
+  if(!v&&a[0]==='ו'&&a.includes('\u05BC'))v='\u05BB';
+  if(!v)for(const x of rest)if(x[0]==='ו'){v=/[\u05B9\u05BA]/.test(x)?'\u05B9':x.includes('\u05BC')?'\u05BB':v}
+  return v};
+function tilesOf(w){
+  const out=[];
+  const isO=x=>!!x&&x[0]==='ו'&&/[\u05B9\u05BA]/.test(x)&&!x.includes('\u05BC'),isU=x=>!!x&&x[0]==='ו'&&x.includes('\u05BC')&&!VOWEL.test(x);
+  for(const word of String(w||'').split(/[\s\u05BE-]+/)){
+    const L=lettersOf(word);if(!hasVowels(word)){out.push(...L);continue}
+    const units=[];
+    L.forEach((x,i)=>{
+      const prev=units[units.length-1],l=x[0],next=L[i+1];let join=false;
+      if(prev){
+        const v=vowelOf(prev),closed=!v&&prev.includes('\u05B0'),bare=!VOWEL.test(x)&&!/[\u05B0\u05BC]/.test(x);
+        if(isO(x)||isU(x))join=!v&&!closed;                                  /* לוֹ, סוּ; but מִצְוֹת, עָוֹן */
+        else if(bare&&!isO(next)&&!isU(next)){                               /* before וֹ / וּ it is a consonant: אָהוּב */
+          if(l==='א')join=true;                                              /* רֹאשׁ, הוּא, חֵטְא */
+          else if(l==='ה')join=!!v;                                          /* יַלְדָּה */
+          else if(l==='ו')join=v==='\u05B9';                                 /* the holam was typed on the letter before */
+          else if(l==='י')join=/[\u05B4-\u05B6\u05B1]/.test(v||'-')||(v==='\u05B8'&&!!next&&next==='ו'); /* נִי, בֵּי, יָדָיו; but חַי */
+        }
+      }
+      if(join)units[units.length-1]+=x;else units.push(x);
+    });
+    out.push(...units);
+  }
+  return out;
+}
+const DEFAULT_BUILD='סַדְּרוּ אֶת הַצְּלִילִים וּבְנוּ אֶת הַמִּלָּה';
 const CHEERS=['כָּל הַכָּבוֹד!','מְעֻלֶּה!','אַלּוּפִים!','אֵיזֶה יֹפִי!','נָכוֹן מְאוֹד!'];
 const blankChoose=()=>({type:'choose',img:'',story:'',q:'מִי אֲנִי?',opts:[{e:'',t:''},{e:'',t:''},{e:'',t:''}],a:0,explain:''});
 const blankBuild=()=>({type:'build',img:'',q:DEFAULT_BUILD,word:''});
@@ -505,13 +539,13 @@ function renderEditor(){
   </div>
   <div class="ed">
     <nav class="plist" aria-label="עמודים">
-      ${G.pages.map((q,i)=>`<button class="pitem ${i===E.sel?'on':''}" data-sel="${i}"><span class="n">${i+1}</span><span class="pt"><b id="pl${i}">${esc(pageLabel(q))}</b><small>${q.type==='build'?'סידור אותיות':'שאלת בחירה'}</small></span></button>`).join('')}
-      <div class="addrow"><button class="btn" id="addChoose">＋ שאלת בחירה</button><button class="btn" id="addBuild">＋ סידור אותיות</button></div>
+      ${G.pages.map((q,i)=>`<button class="pitem ${i===E.sel?'on':''}" data-sel="${i}"><span class="n">${i+1}</span><span class="pt"><b id="pl${i}">${esc(pageLabel(q))}</b><small>${q.type==='build'?'סידור צלילים':'שאלת בחירה'}</small></span></button>`).join('')}
+      <div class="addrow"><button class="btn" id="addChoose">＋ שאלת בחירה</button><button class="btn" id="addBuild">＋ סידור צלילים</button></div>
     </nav>
     <section class="form" aria-label="עריכת עמוד ${E.sel+1}">
       <div class="formtop"><h2>עמוד ${E.sel+1}</h2>
         <div class="seg" role="group" aria-label="סוג העמוד">
-          <button id="tChoose" aria-pressed="${p.type==='choose'}">שאלת בחירה</button><button id="tBuild" aria-pressed="${p.type==='build'}">סידור אותיות</button></div></div>
+          <button id="tChoose" aria-pressed="${p.type==='choose'}">שאלת בחירה</button><button id="tBuild" aria-pressed="${p.type==='build'}">סידור צלילים</button></div></div>
       <div class="field"><span class="lbl">תמונה</span>
         <div class="imgbox"><div class="imgprev" id="imgDrop">${p.img?`<img src="${esc(imgSrc(p.img))}" alt="">`:'גררו תמונה לכאן<br>או הדביקו (Ctrl+V)'}</div>
           <div class="imgacts">
@@ -552,7 +586,7 @@ function buildForm(p){
   return `
   <div class="field"><label for="fQ">ההוראה</label><input type="text" id="fQ" data-k="q" value="${esc(p.q)}"></div>
   <div class="field"><label for="fWord">המילה לסידור (עם ניקוד)</label><input type="text" id="fWord" data-k="word" value="${esc(p.word)}">
-    <span class="hint">כל אות הופכת לאריח אחד יחד עם הניקוד שלה. האריחים יופיעו מעורבבים.</span>
+    <span class="hint">כל צליל הופך לאריח אחד: אות עם הניקוד שלה, יחד עם א, ה, ו, י ששייכות לתנועה (נִי, לוֹ). אות בלי תנועה היא אריח לבד. האריחים יופיעו מעורבבים.</span>
     <div class="tilesprev" id="tilesPrev">${tileCols(E.game,t)}</div>
     <span class="warn" id="wordWarn">${wordWarn(p.word)}</span>
     <span class="hint" id="sndHint">${soundHint()}</span>
@@ -560,8 +594,8 @@ function buildForm(p){
 }
 function wordWarn(w){
   if(!w)return '';
-  if(tilesOf(w).length<2)return 'צריך לפחות שתי אותיות.';
-  return /[\u05B0-\u05BB\u05C7]/.test(w)?'':'המילה בלי ניקוד, ולכן גם האריחים בלי ניקוד. הדביקו כאן את המילה המנוקדת.';
+  if(tilesOf(w).length<2)return 'צריך לפחות שני צלילים.';
+  return hasVowels(w)?'':'המילה בלי ניקוד, ולכן אי אפשר לחלק אותה לצלילים. הדביקו כאן את המילה המנוקדת.';
 }
 const soundHint=()=>'🔊 במשחק, נגיעה באריח משמיעה את הצליל שלו. לחצו על אריח כאן כדי לשמוע, ועל 🎤 כדי להקליט את הצליל בקול שלכם. '
   +(heVoice()?'אריח בלי הקלטה נשמע בקול של המחשב, וזה תלוי במחשב של הילדים. הקלטה נשמעת בכל מחשב.':'במחשב הזה אין קול בעברית, ולכן אריח בלי הקלטה יהיה שקט.');
@@ -716,26 +750,24 @@ function applause(){
 }
 
 /* ---------------- letter sounds ----------------
-   Touching a tile in "סידור אותיות" says its sound (the founder asked for it, 21.12.2026). The teacher's own
+   Touching a tile in "סידור צלילים" says its sound (the founder asked for it, 21.12.2026). The teacher's own
    recording comes first; without one the computer's Hebrew voice reads the syllable, and with neither the tile is silent.
    Recordings live in the game itself (g.snd), keyed by the sound and not by the place, so the same sound is recorded once
    per game. They travel inside the share link, so they are kept tiny: silence trimmed, 16 kHz, 4 bits a sample. */
-const VOWEL=/[\u05B1-\u05BB\u05C7]/,FINALS={'ך':'כ','ם':'מ','ן':'נ','ף':'פ','ץ':'צ'},HATAF={'\u05B1':'\u05B6','\u05B2':'\u05B7','\u05B3':'\u05B9','\u05BA':'\u05B9'};
+const FINALS={'ך':'כ','ם':'מ','ן':'נ','ף':'פ','ץ':'צ'},HATAF={'\u05B1':'\u05B6','\u05B2':'\u05B7','\u05B3':'\u05B9','\u05BA':'\u05B9'};
+/* נִ and נִי sound the same, so they share a key and a recording. "~" marks a patah said before its letter (תַּפּוּחַ) */
 function soundKeys(tiles){
-  let prev='';
   return tiles.map((x,i)=>{
-    const l=FINALS[x[0]]||x[0],dag=x.includes('\u05BC'),dot=(x.match(/[\u05C1\u05C2]/)||[''])[0];
-    let v=(x.match(VOWEL)||[''])[0];v=HATAF[v]||v;
-    let key;
-    if(l==='ו'&&dag&&!v){v='\u05BB';key='א'+v}                          /* shuruk: u */
-    else if(l==='ו'&&v==='\u05B9'&&i>0&&!prev)key='א'+v;                  /* holam male: o */
-    else if(!v&&!dag&&prev&&!x.includes('\u05B0')&&(l==='א'||l==='ה'||(l==='י'&&/[\u05B4-\u05B6]/.test(prev)))){v=prev;key='א'+v} /* a silent letter keeps the vowel before it */
-    else key=l+(dag&&'בכפה'.includes(l)?'\u05BC':'')+dot+(v||(x.includes('\u05B0')?'\u05B0':''));
-    prev=v;return key;
+    const a=lettersOf(x)[0],l=FINALS[a[0]]||a[0],dag=a.includes('\u05BC'),dot=(a.match(/[\u05C1\u05C2]/)||[''])[0];
+    let v=vowelOf(x);v=HATAF[v]||v;
+    if(l==='ו'&&dag&&!VOWEL.test(a))return 'א'+v;                         /* וּ at the start of a word: u */
+    const furtive=i===tiles.length-1&&i>0&&v==='\u05B7'&&(l==='ח'||l==='ע'||(l==='ה'&&dag))&&/[\u05B4-\u05B6\u05B9\u05BB]/.test(vowelOf(tiles[i-1])||'-');
+    return (furtive?'~':'')+l+(dag&&'בכפה'.includes(l)?'\u05BC':'')+dot+(v||(a.includes('\u05B0')?'\u05B0':''));
   });
 }
 /* what the computer's voice is given: a vowel letter is added, so that it reads a syllable and not the letter's name */
 function sayText(key){
+  if(key[0]==='~')return 'א\u05B7'+key[1];
   const v=(key.match(VOWEL)||[''])[0],base=key.replace(/[\u05B0-\u05BB\u05C7]/g,'');
   if(!v)return base+'\u05B0';
   if(v==='\u05B9'||v==='\u05C7')return base+'ו\u05B9';
@@ -889,7 +921,7 @@ function renderBuild(p){
   drawTiles();
 }
 function drawTiles(){
-  const t=(k,from)=>`<button class="tile" data-k="${k}" data-from="${from}" aria-label="${esc(B.tiles[k])}">${esc(B.tiles[k])}</button>`;
+  const t=(k,from)=>`<button class="tile l${Math.min(3,strip(B.tiles[k]).length)}" data-k="${k}" data-from="${from}" aria-label="${esc(B.tiles[k])}">${esc(B.tiles[k])}</button>`;
   $('#slots').innerHTML=B.slots.map((k,s)=>`<div class="slot ${B.bad.includes(s)?'bad':''}" data-s="${s}"><span class="n">${s+1}</span>${k==null?'':t(k,'slot')}</div>`).join('');
   $('#tray').innerHTML=B.tray.map(k=>t(k,'tray')).join('');
   stage.querySelectorAll('.tile').forEach(bindTile);
