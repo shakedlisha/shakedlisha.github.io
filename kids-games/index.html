@@ -494,6 +494,7 @@ function renderEditor(){
   <div class="edhead">
     <button class="btn" id="back">→ לספרייה</button>
     <input id="gTitle" type="text" value="${esc(G.title)}" aria-label="שם המשחק" maxlength="60">
+    <button class="btn" id="saveGame">💾 שמירה</button>
     <button class="btn sun" id="playFromHere">▶ תצוגה מקדימה</button>
   </div>
   <div class="ed">
@@ -554,6 +555,8 @@ function bindEditor(){
   $('#back').onclick=()=>go('');
   $('#gTitle').oninput=e=>{G.title=e.target.value;touch()};
   $('#playFromHere').onclick=()=>startPlay(structuredClone(G),'edit',E.sel);
+  /* save on demand: the studio already saves by itself half a second after each change; this button saves right away and shows "נשמר" (the founder asked for a save button, 21.12.2026) */
+  $('#saveGame').onclick=()=>{if(MODE==='web'){G._local=true;localSave();return}if(dirty)saveAll();else showSaveBar('נשמר ✓')};
   main.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>{E.sel=+b.dataset.sel;renderEditor()});
   $('#addChoose').onclick=()=>addPage(blankChoose());
   $('#addBuild').onclick=()=>{const b=blankBuild();b.img=p.img||'';addPage(b)};
