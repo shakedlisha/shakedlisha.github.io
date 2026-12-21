@@ -83,7 +83,11 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;text-wrap:balance}
 .opt .ok input{width:20px;height:20px;accent-color:var(--good)}
 .x{border:0;background:none;font-size:20px;color:var(--muted);padding:4px 6px}
 .tilesprev{display:flex;gap:8px;flex-wrap:wrap}
-.tilesprev span{min-width:48px;height:48px;border-radius:10px;background:var(--sun);display:grid;place-items:center;font-size:28px;font-weight:600;padding:0 6px;line-height:1.5}
+.tcol{display:flex;flex-direction:column;gap:6px;align-items:center}
+.tcol .tp{min-width:56px;height:52px;border:0;border-radius:10px;background:var(--sun);font-size:28px;font-weight:600;padding:0 6px;line-height:1.5}
+.tcol .mic{padding:4px 10px;min-height:40px;min-width:56px;justify-content:center}
+.tcol .mic.has{border-color:var(--good);background:var(--goodBg)}
+.tcol .mic.on{border-color:var(--bad);background:var(--badBg)}
 .warn{color:var(--bad);font-size:14px}
 .pageacts{display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px}
 .niqqud{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--paper);border-radius:12px;padding:8px 12px}
@@ -252,6 +256,8 @@ function smallImage(url){return new Promise(res=>{const im=new Image();im.onload
   const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.68))};im.onerror=()=>res('');im.src=url})}
 async function shareLink(g){
   const copy=structuredClone(g);delete copy._local;
+  if(copy.snd){const used=new Set((copy.pages||[]).flatMap(p=>p.type==='build'?soundKeys(tilesOf(p.word)):[]));
+    for(const k in copy.snd)if(!used.has(k))delete copy.snd[k]}
   const cache=new Map();
   for(const p of copy.pages||[]){if(p.img&&p.img.startsWith('data:')){if(!cache.has(p.img))cache.set(p.img,await smallImage(p.img));p.img=cache.get(p.img)}}
   const bytes=new TextEncoder().encode(JSON.stringify(packGames([copy])));
@@ -451,7 +457,7 @@ async function showLink(id){
   let link=gameLink(id);
   if(!(MODE==='web'&&PUBLIC_IDS.has(id)&&!g._local)){box.innerHTML='<span class="muted">מכין קישור…</span>';try{link=await shareLink(g)}catch(e){box.innerHTML='<span class="warn">לא הצלחתי להכין קישור.</span>';return}}
   const long=link.length>60000;
-  box.innerHTML=`<span>קישור למשחק${link.includes('#g=')?' (המשחק כולו בתוך הקישור)':''}:</span><code id="lt-${id}" style="max-height:5.5em;overflow:auto;display:block">${esc(link)}</code><button class="btn" id="lc-${id}">העתקה</button>${long?'<span class="warn">הקישור ארוך בגלל התמונות. אם הוא לא נפתח אצל מישהו, נסו להשתמש בפחות תמונות שונות.</span>':''}${dirty?'<span class="badge">שמרו קודם</span>':''}`;
+  box.innerHTML=`<span>קישור למשחק${link.includes('#g=')?' (המשחק כולו בתוך הקישור)':''}:</span><code id="lt-${id}" style="max-height:5.5em;overflow:auto;display:block">${esc(link)}</code><button class="btn" id="lc-${id}">העתקה</button>${long?'<span class="warn">הקישור ארוך בגלל התמונות וההקלטות. אם הוא לא נפתח אצל מישהו, נסו להשתמש בפחות תמונות שונות.</span>':''}${dirty?'<span class="badge">שמרו קודם</span>':''}`;
   $('#lc-'+id).onclick=e=>{const btn=e.currentTarget;
     const sel=()=>{const r=document.createRange();r.selectNodeContents($('#lt-'+id));const s=getSelection();s.removeAllRanges();s.addRange(r);btn.textContent='סומן, העתיקו עם Ctrl+C'};
     try{navigator.clipboard.writeText(link).then(()=>btn.textContent='הועתק ✓',sel)}catch(err){sel()}};
@@ -547,11 +553,50 @@ function buildForm(p){
   <div class="field"><label for="fQ">ההוראה</label><input type="text" id="fQ" data-k="q" value="${esc(p.q)}"></div>
   <div class="field"><label for="fWord">המילה לסידור (עם ניקוד)</label><input type="text" id="fWord" data-k="word" value="${esc(p.word)}">
     <span class="hint">כל אות הופכת לאריח אחד יחד עם הניקוד שלה. האריחים יופיעו מעורבבים.</span>
-    <div class="tilesprev" id="tilesPrev">${t.map(x=>`<span>${esc(x)}</span>`).join('')}</div>
-    <span class="warn" id="wordWarn">${p.word&&t.length<2?'צריך לפחות שתי אותיות.':''}</span></div>`;
+    <div class="tilesprev" id="tilesPrev">${tileCols(E.game,t)}</div>
+    <span class="warn" id="wordWarn">${wordWarn(p.word)}</span>
+    <span class="hint" id="sndHint">${soundHint()}</span>
+    <span class="warn" id="recMsg" role="status"></span></div>`;
+}
+function wordWarn(w){
+  if(!w)return '';
+  if(tilesOf(w).length<2)return 'צריך לפחות שתי אותיות.';
+  return /[\u05B0-\u05BB\u05C7]/.test(w)?'':'המילה בלי ניקוד, ולכן גם האריחים בלי ניקוד. הדביקו כאן את המילה המנוקדת.';
+}
+const soundHint=()=>'🔊 במשחק, נגיעה באריח משמיעה את הצליל שלו. לחצו על אריח כאן כדי לשמוע, ועל 🎤 כדי להקליט את הצליל בקול שלכם. '
+  +(heVoice()?'אריח בלי הקלטה נשמע בקול של המחשב, וזה תלוי במחשב של הילדים. הקלטה נשמעת בכל מחשב.':'במחשב הזה אין קול בעברית, ולכן אריח בלי הקלטה יהיה שקט.');
+function tileCols(G,t){
+  const keys=soundKeys(t),snd=G.snd||{};
+  return t.map((x,i)=>{const has=!!snd[keys[i]];
+    return `<div class="tcol"><button class="tp" data-say="${i}" aria-label="השמעת ${esc(x)}">${esc(x)}</button>
+      <button class="btn mic ${has?'has':''}" data-rec="${i}" title="${has?'להקליט מחדש':'הקלטת הצליל'}" aria-label="${has?'להקליט מחדש את':'הקלטת'} ${esc(x)}">🎤${has?' ✓':''}</button>
+      ${has?`<button class="x" data-unrec="${i}" title="מחיקת ההקלטה" aria-label="מחיקת ההקלטה של ${esc(x)}">✕</button>`:''}</div>`}).join('');
+}
+function drawTileCols(){
+  const box=$('#tilesPrev');if(!box||!E)return;
+  const G=E.game,p=G.pages[E.sel];box.innerHTML=tileCols(G,tilesOf(p.word));bindTileCols();
+}
+function bindTileCols(){
+  const G=E.game,keys=soundKeys(tilesOf(G.pages[E.sel].word)),say=m=>{const e=$('#recMsg');if(e)e.textContent=m};
+  main.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>{
+    say(sayKey(G,keys[+b.dataset.say],true)?'':'אין עדיין צליל לאריח הזה. לחצו על 🎤 כדי להקליט.')});
+  main.querySelectorAll('[data-unrec]').forEach(b=>b.onclick=()=>{delete G.snd[keys[+b.dataset.unrec]];touch();drawTileCols()});
+  main.querySelectorAll('[data-rec]').forEach(b=>b.onclick=async()=>{
+    if(rec){rec.stop();return}
+    const key=keys[+b.dataset.rec];b.classList.add('on');b.textContent='⏺ דברו';say('');
+    let code='',err='';
+    try{code=await recordSound()}
+    catch(e){err=e.message==='quiet'?'לא נשמע כלום. נסו שוב, קרוב יותר למיקרופון.':e.name==='NotAllowedError'?'הדפדפן לא קיבל רשות להשתמש במיקרופון. אשרו מיקרופון לאתר ונסו שוב.':e.name==='NotFoundError'?'לא נמצא מיקרופון במחשב הזה.':e.message==='cancel'?'':'ההקלטה לא הצליחה. נסו שוב.'}
+    if(code){G.snd=G.snd||{};G.snd[key]=code;G.updatedAt=Date.now();touch()}
+    if(view!=='edit'||!E||E.game!==G)return;
+    drawTileCols();if(err){const m=$('#recMsg');if(m)m.textContent=err}
+    if(code)sayKey(G,key,true);
+  });
 }
 function bindEditor(){
   const G=E.game,p=G.pages[E.sel];
+  if(rec)rec.cancel();
+  if(p.type==='build')bindTileCols();
   $('#back').onclick=()=>go('');
   $('#gTitle').oninput=e=>{G.title=e.target.value;touch()};
   $('#playFromHere').onclick=()=>startPlay(structuredClone(G),'edit',E.sel);
@@ -565,7 +610,7 @@ function bindEditor(){
   main.querySelectorAll('[data-k]').forEach(el=>el.addEventListener('input',()=>{
     p[el.dataset.k]=el.value;touch();
     if(el.dataset.k==='q'||el.dataset.k==='word'){const l=$('#pl'+E.sel);if(l)l.textContent=pageLabel(p)}
-    if(el.dataset.k==='word'){const t=tilesOf(p.word);$('#tilesPrev').innerHTML=t.map(x=>`<span>${esc(x)}</span>`).join('');$('#wordWarn').textContent=p.word&&t.length<2?'צריך לפחות שתי אותיות.':''}
+    if(el.dataset.k==='word'){if(rec)rec.cancel();drawTileCols();$('#wordWarn').textContent=wordWarn(p.word)}
   }));
   main.querySelectorAll('[data-oe]').forEach(el=>el.addEventListener('input',()=>{p.opts[+el.dataset.oe].e=el.value;touch()}));
   main.querySelectorAll('[data-ot]').forEach(el=>el.addEventListener('input',()=>{p.opts[+el.dataset.ot].t=el.value;touch()}));
@@ -670,6 +715,110 @@ function applause(){
   }catch(e){}
 }
 
+/* ---------------- letter sounds ----------------
+   Touching a tile in "סידור אותיות" says its sound (the founder asked for it, 21.12.2026). The teacher's own
+   recording comes first; without one the computer's Hebrew voice reads the syllable, and with neither the tile is silent.
+   Recordings live in the game itself (g.snd), keyed by the sound and not by the place, so the same sound is recorded once
+   per game. They travel inside the share link, so they are kept tiny: silence trimmed, 16 kHz, 4 bits a sample. */
+const VOWEL=/[\u05B1-\u05BB\u05C7]/,FINALS={'ך':'כ','ם':'מ','ן':'נ','ף':'פ','ץ':'צ'},HATAF={'\u05B1':'\u05B6','\u05B2':'\u05B7','\u05B3':'\u05B9','\u05BA':'\u05B9'};
+function soundKeys(tiles){
+  let prev='';
+  return tiles.map((x,i)=>{
+    const l=FINALS[x[0]]||x[0],dag=x.includes('\u05BC'),dot=(x.match(/[\u05C1\u05C2]/)||[''])[0];
+    let v=(x.match(VOWEL)||[''])[0];v=HATAF[v]||v;
+    let key;
+    if(l==='ו'&&dag&&!v){v='\u05BB';key='א'+v}                          /* shuruk: u */
+    else if(l==='ו'&&v==='\u05B9'&&i>0&&!prev)key='א'+v;                  /* holam male: o */
+    else if(!v&&!dag&&prev&&!x.includes('\u05B0')&&(l==='א'||l==='ה'||(l==='י'&&/[\u05B4-\u05B6]/.test(prev)))){v=prev;key='א'+v} /* a silent letter keeps the vowel before it */
+    else key=l+(dag&&'בכפה'.includes(l)?'\u05BC':'')+dot+(v||(x.includes('\u05B0')?'\u05B0':''));
+    prev=v;return key;
+  });
+}
+/* what the computer's voice is given: a vowel letter is added, so that it reads a syllable and not the letter's name */
+function sayText(key){
+  const v=(key.match(VOWEL)||[''])[0],base=key.replace(/[\u05B0-\u05BB\u05C7]/g,'');
+  if(!v)return base+'\u05B0';
+  if(v==='\u05B9'||v==='\u05C7')return base+'ו\u05B9';
+  if(v==='\u05BB')return base+'ו\u05BC';
+  return base+v+(v==='\u05B4'?'י':'ה');
+}
+function heVoice(){
+  try{const l=speechSynthesis.getVoices().filter(v=>/^(he|iw)\b/i.test(v.lang));return l.find(v=>/natural|enhanced|premium/i.test(v.name))||l[0]||null}catch(e){return null}
+}
+try{speechSynthesis.getVoices();speechSynthesis.addEventListener('voiceschanged',()=>{const h=$('#sndHint');if(h)h.textContent=soundHint()})}catch(e){}
+/* phones let a page make sound only after a real tap */
+addEventListener('click',()=>{try{actx().resume()}catch(e){}try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}},{once:true,capture:true});
+let playing=null,saidUntil=0;
+/* says one sound; true when there was something to say. force: the editor's check, which ignores the player's mute */
+function sayKey(g,key,force){
+  if(!sound&&!force)return false;
+  try{if(playing){playing.stop();playing=null}}catch(e){}
+  const code=g&&g.snd&&g.snd[key];
+  if(code){try{
+    const pcm=unpackSound(code),a=actx(),buf=a.createBuffer(1,pcm.length,SND_RATE),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=pcm[i]/32768;
+    if(a.state==='suspended')a.resume();
+    const src=a.createBufferSource();src.buffer=buf;src.connect(a.destination);src.start();playing=src;saidUntil=Date.now()+buf.duration*1000;return true}catch(e){}}
+  const v=heVoice();if(!v)return false;
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(sayText(key));u.voice=v;u.lang=v.lang;u.rate=.8;speechSynthesis.speak(u);saidUntil=Date.now()+700;return true}catch(e){return false}
+}
+/* IMA ADPCM, 4 bits a sample: about 6 KB for a syllable, and decoded here, so it plays in every browser */
+const SND_RATE=16000,A_IDX=[-1,-1,-1,-1,2,4,6,8],A_STEP=[7];
+while(A_STEP.length<89)A_STEP.push(Math.min(32767,Math.max(A_STEP[A_STEP.length-1]+1,Math.round(7*Math.pow(1.1,A_STEP.length)))));
+function adpcm(){
+  let p=0,ix=0;
+  const step=n=>{const s=A_STEP[ix];let d=s>>3;if(n&4)d+=s;if(n&2)d+=s>>1;if(n&1)d+=s>>2;p=Math.max(-32768,Math.min(32767,n&8?p-d:p+d));ix=Math.max(0,Math.min(88,ix+A_IDX[n&7]));return p};
+  return {dec:step,enc(x){const s=A_STEP[ix];let d=x-p,n=0;if(d<0){n=8;d=-d}if(d>=s){n|=4;d-=s}if(d>=s>>1){n|=2;d-=s>>1}if(d>=s>>2)n|=1;step(n);return n}};
+}
+function packSound(f){
+  const c=adpcm(),out=new Uint8Array(f.length>>1),q=i=>c.enc(Math.max(-32768,Math.min(32767,Math.round(f[i]*32767))));
+  for(let i=0;i<out.length;i++){const lo=q(2*i),hi=q(2*i+1);out[i]=lo|hi<<4}
+  return b64url(out);
+}
+function unpackSound(str){
+  const b=unb64url(str),c=adpcm(),out=new Int16Array(b.length*2);
+  for(let i=0;i<b.length;i++){out[2*i]=c.dec(b[i]&15);out[2*i+1]=c.dec(b[i]>>4)}
+  return out;
+}
+/* keep only the spoken part, at an even volume, and at most a second and a half */
+function trimSound(f){
+  const w=SND_RATE/100,n=Math.floor(f.length/w),lv=[];
+  for(let k=0;k<n;k++){let e=0;for(let i=k*w;i<(k+1)*w;i++)e+=f[i]*f[i];lv.push(Math.sqrt(e/w))}
+  const top=Math.max(0,...lv);if(top<.006)throw new Error('quiet');
+  const th=top*.08,a=lv.findIndex(x=>x>th);let b=lv.length-1;while(b>a&&lv[b]<=th)b--;
+  const s=Math.max(0,a-4)*w,out=f.slice(s,Math.min(f.length,(b+9)*w,s+SND_RATE*1.5));
+  let pk=0;for(const x of out)pk=Math.max(pk,Math.abs(x));
+  const fade=SND_RATE/100;for(let i=0;i<out.length;i++)out[i]*=.85/pk*Math.min(1,i/fade,(out.length-1-i)/fade);
+  return out;
+}
+/* one press: records, and stops by itself shortly after the sound was said (or on a second press, or after 4 seconds) */
+let rec=null;
+async function recordSound(){
+  if(!navigator.mediaDevices||!window.MediaRecorder)throw new Error('unsupported');
+  const me=rec={stopped:false,cancelled:false,stop(){this.stopped=true},cancel(){this.cancelled=this.stopped=true;if(rec===this)rec=null}};
+  let stream=null;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(me.stopped)throw new Error('cancel');
+    const a=actx();if(a.state==='suspended')await a.resume();
+    const an=a.createAnalyser(),src=a.createMediaStreamSource(stream);src.connect(an);
+    const mr=new MediaRecorder(stream),chunks=[];mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    const ended=new Promise(r=>{mr.onstop=r});mr.start();
+    const buf=new Float32Array(an.fftSize),t0=Date.now();let heard=0;
+    while(!me.stopped&&Date.now()-t0<4000){
+      await new Promise(r=>setTimeout(r,40));
+      an.getFloatTimeDomainData(buf);let e=0;for(const x of buf)e+=x*x;
+      if(Math.sqrt(e/buf.length)>.02)heard=Date.now();else if(heard&&Date.now()-heard>600)break;
+    }
+    if(mr.state!=='inactive')mr.stop();await ended;src.disconnect();
+    if(me.cancelled)throw new Error('cancel');
+    const raw=await a.decodeAudioData(await new Blob(chunks,{type:mr.mimeType}).arrayBuffer());
+    const off=new OfflineAudioContext(1,Math.max(1,Math.ceil(raw.duration*SND_RATE)),SND_RATE),s=off.createBufferSource();s.buffer=raw;s.connect(off.destination);s.start();
+    const code=packSound(trimSound((await off.startRendering()).getChannelData(0)));
+    if(me.cancelled)throw new Error('cancel');
+    return code;
+  }finally{if(stream)stream.getTracks().forEach(t=>t.stop());if(rec===me)rec=null}
+}
+
 /* ---------------- player ---------------- */
 let P=null;
 const stage=$('#stage');
@@ -734,7 +883,7 @@ let B;
 function renderBuild(p){
   const tiles=tilesOf(p.word),word=tiles.join('');
   let order;for(let n=0;n<30;n++){order=shuffle(tiles.map((_,k)=>k));if(order.map(k=>tiles[k]).join('')!==word)break}
-  B={tiles,word,tray:order,slots:Array(tiles.length).fill(null),bad:[],busy:false,done:false};
+  B={tiles,word,keys:soundKeys(tiles),tray:order,slots:Array(tiles.length).fill(null),bad:[],busy:false,done:false};
   stage.innerHTML=`${photo(p,'small')}<h2 class="q mid">${esc(p.q)}</h2>
     <div class="slots" id="slots"></div><div class="arrow" aria-hidden="true">↑ גִּרְרוּ לְמַעְלָה ↑</div><div class="tray" id="tray"></div>`;
   drawTiles();
@@ -749,6 +898,7 @@ function bindTile(el){
   el.addEventListener('pointerdown',e=>{
     if(B.busy||B.done)return;e.preventDefault();
     const k=+el.dataset.k,sx=e.clientX,sy=e.clientY;let ghost=null,ox=0,oy=0;
+    B.said=sayKey(P.g,B.keys[k]);
     const at=ev=>{const n=document.elementFromPoint(ev.clientX,ev.clientY);return n&&n.closest('.slot')};
     const move=ev=>{
       if(!ghost&&Math.hypot(ev.clientX-sx,ev.clientY-sy)>6){const r=el.getBoundingClientRect();ox=sx-r.left;oy=sy-r.top;
@@ -766,8 +916,12 @@ function place(k,s){
   const from=B.slots.indexOf(k),ti=B.tray.indexOf(k),other=B.slots[s];
   if(ti>=0)B.tray.splice(ti,1);if(from>=0)B.slots[from]=null;
   if(other!=null&&other!==k){if(from>=0)B.slots[from]=other;else B.tray.push(other)}
-  B.slots[s]=k;B.bad=[];sfx.pick();drawTiles();
-  if(B.slots.every(x=>x!=null))checkBuild();
+  B.slots[s]=k;B.bad=[];if(!B.said)sfx.pick();drawTiles();
+  if(!B.slots.every(x=>x!=null))return;
+  /* the last tile's sound is heard to its end before the cheers */
+  const wait=B.said?Math.max(0,saidUntil-Date.now()):0,b=B;
+  if(!wait){checkBuild();return}
+  b.busy=true;setTimeout(()=>{b.busy=false;if(B===b&&P&&stage.contains($('#slots')))checkBuild()},wait);
 }
 function back(k){const s=B.slots.indexOf(k);if(s>=0){B.slots[s]=null;B.tray.push(k)}B.bad=[];drawTiles()}
 function checkBuild(){
